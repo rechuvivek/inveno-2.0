@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: inveno_postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: inveno_user
+      POSTGRES_PASSWORD: inveno_password
+      POSTGRES_DB: inveno_db
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
