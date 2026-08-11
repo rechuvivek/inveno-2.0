@@ -5,16 +5,30 @@ export interface CreateFlowerData {
   unit?: string;
 }
 
-export const createFlower = async (data: CreateFlowerData) => {
-  const { name, unit } = data;
+export interface UpdateFlowerData {
+  name?: string;
+  unit?: string;
+}
 
+export const createFlower = async (data: CreateFlowerData) => {
   const result = await pool.query(
     `
-      insert into flowers (name, unit)
-      values ($1, $2)
-      returning id, name, unit, is_active, created_at, updated_at
+      INSERT INTO flowers
+        (name, unit)
+      VALUES
+        ($1, COALESCE($2, 'kg'))
+      RETURNING
+        id,
+        name,
+        unit,
+        is_active,
+        created_at,
+        updated_at
     `,
-    [name, unit ?? "kg"]
+    [
+      data.name,
+      data.unit ?? null,
+    ]
   );
 
   return result.rows[0];
@@ -23,15 +37,15 @@ export const createFlower = async (data: CreateFlowerData) => {
 export const getAllFlowers = async () => {
   const result = await pool.query(
     `
-      select
+      SELECT
         id,
         name,
         unit,
         is_active,
         created_at,
         updated_at
-      from flowers
-      order by name asc
+      FROM flowers
+      ORDER BY name ASC
     `
   );
 
@@ -41,15 +55,89 @@ export const getAllFlowers = async () => {
 export const getFlowerById = async (id: string) => {
   const result = await pool.query(
     `
-      select
+      SELECT
         id,
         name,
         unit,
         is_active,
         created_at,
         updated_at
-      from flowers
-      where id = $1
+      FROM flowers
+      WHERE id = $1
+    `,
+    [id]
+  );
+
+  return result.rows[0] ?? null;
+};
+
+export const updateFlower = async (
+  id: string,
+  data: UpdateFlowerData
+) => {
+  const result = await pool.query(
+    `
+      UPDATE flowers
+      SET
+        name = COALESCE($1, name),
+        unit = COALESCE($2, unit),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $3
+      RETURNING
+        id,
+        name,
+        unit,
+        is_active,
+        created_at,
+        updated_at
+    `,
+    [
+      data.name ?? null,
+      data.unit ?? null,
+      id,
+    ]
+  );
+
+  return result.rows[0] ?? null;
+};
+
+export const deactivateFlower = async (id: string) => {
+  const result = await pool.query(
+    `
+      UPDATE flowers
+      SET
+        is_active = false,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+      RETURNING
+        id,
+        name,
+        unit,
+        is_active,
+        created_at,
+        updated_at
+    `,
+    [id]
+  );
+
+  return result.rows[0] ?? null;
+};
+
+export const activateFlower = async (id: string) => {
+  const result = await pool.query(
+    `
+      UPDATE flowers
+      SET
+        is_active = true,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+      RETURNING
+        id,
+        name,
+        unit,
+        is_active,
+        created_at,
+        updated_at
     `,
     [id]
   );

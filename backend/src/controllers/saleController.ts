@@ -1,15 +1,13 @@
 import { Request, Response } from "express";
+
 import {
   createSale,
-  CreateSaleData,
   getAllSales,
   getSaleById,
+  CreateSaleData,
+  getAvailableFarmerQuantity,
 } from "../services/saleService.js";
-
-export const createSaleController = async (
-  req: Request,
-  res: Response
-) => {
+export const createSaleController = async (req: Request, res: Response) => {
   try {
     const { customerId, saleDate, notes, items } = req.body;
 
@@ -84,6 +82,30 @@ export const createSaleController = async (
   } catch (error: any) {
     console.error("Error creating sale:", error);
 
+    if (error.message === "CUSTOMER_NOT_FOUND") {
+      return res.status(400).json({
+        message: "Customer does not exist or is inactive",
+      });
+    }
+
+    if (error.message === "FLOWER_NOT_FOUND") {
+      return res.status(400).json({
+        message: "Flower does not exist or is inactive",
+      });
+    }
+
+    if (error.message === "SALE_HAS_NO_ITEMS") {
+      return res.status(400).json({
+        message: "At least one sale item is required",
+      });
+    }
+
+    if (error.message === "INVALID_SALE_ITEM") {
+      return res.status(400).json({
+        message: "Invalid sale item data",
+      });
+    }
+
     if (error.code === "23503") {
       return res.status(400).json({
         message: "Customer or flower does not exist",
@@ -92,7 +114,7 @@ export const createSaleController = async (
 
     if (error.code === "23514") {
       return res.status(400).json({
-        message: "Invalid sale item data",
+        message: "Invalid sale data",
       });
     }
 
@@ -102,12 +124,21 @@ export const createSaleController = async (
   }
 };
 
-export const getAllSalesController = async (
-  _req: Request,
-  res: Response
-) => {
+export const getAllSalesController = async (req: Request, res: Response) => {
   try {
-    const sales = await getAllSales();
+    const { date, from, to, customerId } = req.query;
+
+    const filters = {
+      date: typeof date === "string" ? date : undefined,
+
+      from: typeof from === "string" ? from : undefined,
+
+      to: typeof to === "string" ? to : undefined,
+
+      customerId: typeof customerId === "string" ? customerId : undefined,
+    };
+
+    const sales = await getAllSales(filters);
 
     return res.status(200).json(sales);
   } catch (error) {
@@ -119,10 +150,7 @@ export const getAllSalesController = async (
   }
 };
 
-export const getSaleByIdController = async (
-  req: Request,
-  res: Response
-) => {
+export const getSaleByIdController = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
@@ -146,6 +174,31 @@ export const getSaleByIdController = async (
 
     return res.status(500).json({
       message: "Failed to fetch sale",
+    });
+  }
+};
+
+export const getAvailableFarmerQuantityController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const { flowerId } = req.params;
+
+    if (typeof flowerId !== "string" || !flowerId) {
+      return res.status(400).json({
+        message: "Valid flowerId is required",
+      });
+    }
+
+    const result = await getAvailableFarmerQuantity(flowerId);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("Error fetching available farmer quantity:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch available farmer quantity",
     });
   }
 };

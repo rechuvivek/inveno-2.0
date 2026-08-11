@@ -1,4 +1,5 @@
 import express from "express";
+import cors from "cors";
 import pool from "./db/index.js";
 import farmerRoutes from "./routes/farmerRoutes.js";
 import flowerRoutes from "./routes/flowerRoutes.js";
@@ -18,6 +19,7 @@ app.get("/", (_req, res) => {
   });
 });
 
+app.use(cors());
 app.use("/api/farmers", farmerRoutes);
 app.use("/api/flowers", flowerRoutes);
 app.use("/api/flower-receipts", flowerReceiptRoutes);

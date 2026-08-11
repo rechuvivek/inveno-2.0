@@ -1,12 +1,15 @@
 import { Router } from "express";
 import {
-  createSaleController,getAllSalesController,getSaleByIdController
+  createSaleController,
+  getAllSalesController,
+  getAvailableFarmerQuantityController,
+  getSaleByIdController,
 } from "../controllers/saleController.js";
 
 const router = Router();
-
-router.post("/", createSaleController);
+router.get("/available/:flowerId", getAvailableFarmerQuantityController);
 router.get("/", getAllSalesController);
 router.get("/:id", getSaleByIdController);
+router.post("/", createSaleController);
 
 export default router;
