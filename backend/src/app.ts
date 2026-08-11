@@ -5,6 +5,8 @@ import flowerRoutes from "./routes/flowerRoutes.js";
 import flowerReceiptRoutes from "./routes/flowerReceiptRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
 import saleRoutes from "./routes/saleRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js"
+import customerLedgerRoutes from "./routes/customerLedgerRoutes.js";
 
 const app = express();
 
@@ -21,6 +23,9 @@ app.use("/api/flowers", flowerRoutes);
 app.use("/api/flower-receipts", flowerReceiptRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/sales", saleRoutes);
+app.use("/api/payments",paymentRoutes);
+app.use("/api/customer-ledger", customerLedgerRoutes);
+
 
 app.get("/health/db", async (_req, res) => {
   try {
