@@ -4,6 +4,7 @@ import {
   CreateDebtPaymentData,
   getCustomerBalance,
   getCustomerLedger,
+  getCustomerLedgerSummary,
 } from "../services/customerLedgerService.js";
 
 export const createDebtPaymentController = async (
@@ -152,6 +153,26 @@ export const getCustomerLedgerController = async (
 
     return res.status(500).json({
       message: "Failed to fetch customer ledger",
+    });
+  }
+};
+
+export const getCustomerLedgerSummaryController = async (
+  _req: Request,
+  res: Response,
+) => {
+  try {
+    const result = await getCustomerLedgerSummary();
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error(
+      "Error fetching customer ledger summary:",
+      error,
+    );
+
+    return res.status(500).json({
+      message: "Failed to fetch customer ledger summary",
     });
   }
 };

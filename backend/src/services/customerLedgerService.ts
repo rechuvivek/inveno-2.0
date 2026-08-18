@@ -182,3 +182,45 @@ export const getCustomerLedger = async (customerId: string) => {
     entries: ledgerResult.rows,
   };
 };
+
+export const getCustomerLedgerSummary = async () => {
+  const result = await pool.query(
+    `
+      SELECT
+        COUNT(*) FILTER (
+          WHERE outstanding > 0
+        ) AS customers_with_debt,
+
+        COALESCE(
+          SUM(outstanding),
+          0
+        ) AS total_outstanding
+
+      FROM (
+        SELECT
+          customer_id,
+
+          SUM(
+            CASE
+              WHEN entry_type = 'debit' THEN amount
+              WHEN entry_type = 'credit' THEN -amount
+              ELSE 0
+            END
+          ) AS outstanding
+
+        FROM customer_ledger
+
+        GROUP BY customer_id
+      ) customer_balances
+    `,
+  );
+
+  return {
+    customersWithDebt: Number(
+      result.rows[0].customers_with_debt,
+    ),
+    totalOutstanding: Number(
+      result.rows[0].total_outstanding,
+    ),
+  };
+};

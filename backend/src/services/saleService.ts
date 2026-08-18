@@ -1,9 +1,5 @@
 import pool from "../db/index.js";
 
-// =====================================================
-// TYPES
-// =====================================================
-
 export interface SaleItemAllocation {
   flowerReceiptItemId: string;
   quantity: number;
@@ -30,45 +26,29 @@ export interface GetSalesFilters {
   customerId?: string;
 }
 
-// =====================================================
-// CREATE SALE
-// =====================================================
-
 export const createSale = async (data: CreateSaleData) => {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    // =================================================
-    // Validate sale items
-    // =================================================
-
     if (!data.items || data.items.length === 0) {
       throw new Error("SALE_HAS_NO_ITEMS");
     }
 
-    // =================================================
-    // Validate customer
-    // =================================================
-
     const customerResult = await client.query(
       `
-          SELECT id
-          FROM customers
-          WHERE id = $1
-            AND is_active = true
-        `,
+        SELECT id
+        FROM customers
+        WHERE id = $1
+          AND is_active = true
+      `,
       [data.customerId],
     );
 
     if (customerResult.rows.length === 0) {
       throw new Error("CUSTOMER_NOT_FOUND");
     }
-
-    // =================================================
-    // Validate sale items
-    // =================================================
 
     for (const item of data.items) {
       if (
@@ -82,17 +62,13 @@ export const createSale = async (data: CreateSaleData) => {
         throw new Error("INVALID_SALE_ITEM");
       }
 
-      // -----------------------------------------------
-      // Validate flower
-      // -----------------------------------------------
-
       const flowerResult = await client.query(
         `
-            SELECT id
-            FROM flowers
-            WHERE id = $1
-              AND is_active = true
-          `,
+          SELECT id
+          FROM flowers
+          WHERE id = $1
+            AND is_active = true
+        `,
         [item.flowerId],
       );
 
@@ -100,17 +76,9 @@ export const createSale = async (data: CreateSaleData) => {
         throw new Error("FLOWER_NOT_FOUND");
       }
 
-      // -----------------------------------------------
-      // Validate allocations exist
-      // -----------------------------------------------
-
       if (!Array.isArray(item.allocations) || item.allocations.length === 0) {
         throw new Error("SALE_ITEM_HAS_NO_FARMER_ALLOCATION");
       }
-
-      // -----------------------------------------------
-      // Validate allocation quantities
-      // -----------------------------------------------
 
       let allocatedQuantity = 0;
 
@@ -126,57 +94,45 @@ export const createSale = async (data: CreateSaleData) => {
           throw new Error("INVALID_FARMER_ALLOCATION");
         }
 
-        // Prevent duplicate receipt items
-        // inside the same sale item.
         if (allocationMap.has(allocation.flowerReceiptItemId)) {
           throw new Error("DUPLICATE_FARMER_ALLOCATION");
         }
 
-        allocationMap.set(allocation.flowerReceiptItemId, allocation.quantity);
+        allocationMap.set(
+          allocation.flowerReceiptItemId,
+          allocation.quantity,
+        );
 
         allocatedQuantity += allocation.quantity;
       }
-
-      // -----------------------------------------------
-      // Allocated quantity must equal sold quantity
-      // -----------------------------------------------
 
       if (Math.abs(allocatedQuantity - item.quantity) > 0.000001) {
         throw new Error("ALLOCATION_QUANTITY_MISMATCH");
       }
 
-      // =================================================
-      // Validate every farmer allocation
-      // =================================================
-
       for (const allocation of item.allocations) {
-        // ---------------------------------------------
-        // Lock receipt item so two sales cannot
-        // consume the same quantity simultaneously.
-        // ---------------------------------------------
-
         const receiptItemResult = await client.query(
           `
-              SELECT
-                fri.id,
-                fri.flower_id,
-                fri.quantity,
-                fr.id AS receipt_id,
-                fr.farmer_id,
-                f.name AS farmer_name
+            SELECT
+              fri.id,
+              fri.flower_id,
+              fri.quantity,
+              fr.id AS receipt_id,
+              fr.farmer_id,
+              f.name AS farmer_name
 
-              FROM flower_receipt_items fri
+            FROM flower_receipt_items fri
 
-              JOIN flower_receipts fr
-                ON fr.id = fri.receipt_id
+            JOIN flower_receipts fr
+              ON fr.id = fri.receipt_id
 
-              JOIN farmers f
-                ON f.id = fr.farmer_id
+            JOIN farmers f
+              ON f.id = fr.farmer_id
 
-              WHERE fri.id = $1
+            WHERE fri.id = $1
 
-              FOR UPDATE
-            `,
+            FOR UPDATE
+          `,
           [allocation.flowerReceiptItemId],
         );
 
@@ -186,32 +142,22 @@ export const createSale = async (data: CreateSaleData) => {
 
         const receiptItem = receiptItemResult.rows[0];
 
-        // ---------------------------------------------
-        // Make sure the receipt item belongs to
-        // the same flower being sold.
-        // ---------------------------------------------
-
         if (receiptItem.flower_id !== item.flowerId) {
           throw new Error("ALLOCATION_FLOWER_MISMATCH");
         }
 
-        // ---------------------------------------------
-        // Calculate how much of this receipt item
-        // has already been allocated to previous sales.
-        // ---------------------------------------------
-
         const allocatedResult = await client.query(
           `
-              SELECT
-                COALESCE(
-                  SUM(quantity),
-                  0
-                ) AS allocated_quantity
+            SELECT
+              COALESCE(
+                SUM(quantity),
+                0
+              ) AS allocated_quantity
 
-              FROM sale_item_allocations
+            FROM sale_item_allocations
 
-              WHERE flower_receipt_item_id = $1
-            `,
+            WHERE flower_receipt_item_id = $1
+          `,
           [allocation.flowerReceiptItemId],
         );
 
@@ -221,12 +167,8 @@ export const createSale = async (data: CreateSaleData) => {
 
         const receivedQuantity = Number(receiptItem.quantity);
 
-        const availableQuantity = receivedQuantity - alreadyAllocated;
-
-        // ---------------------------------------------
-        // Make sure farmer has enough available
-        // quantity.
-        // ---------------------------------------------
+        const availableQuantity =
+          receivedQuantity - alreadyAllocated;
 
         if (allocation.quantity > availableQuantity) {
           throw new Error("INSUFFICIENT_FARMER_QUANTITY");
@@ -234,106 +176,103 @@ export const createSale = async (data: CreateSaleData) => {
       }
     }
 
-    // =================================================
-    // Create sale
-    // =================================================
-
     const saleResult = await client.query(
       `
-          INSERT INTO sales
-            (
-              customer_id,
-              sale_date,
-              notes
-            )
-          VALUES
-            (
-              $1,
-              COALESCE($2, CURRENT_DATE),
-              $3
-            )
-          RETURNING
-            id,
+        INSERT INTO sales
+          (
             customer_id,
             sale_date,
-            notes,
-            created_at,
-            updated_at
-        `,
-      [data.customerId, data.saleDate ?? null, data.notes ?? null],
+            notes
+          )
+        VALUES
+          (
+            $1,
+            COALESCE($2, CURRENT_DATE),
+            $3
+          )
+        RETURNING
+          id,
+          customer_id,
+          sale_date,
+          notes,
+          created_at,
+          updated_at
+      `,
+      [
+        data.customerId,
+        data.saleDate ?? null,
+        data.notes ?? null,
+      ],
     );
 
     const sale = saleResult.rows[0];
 
-    // =================================================
-    // Create sale items + allocations
-    // =================================================
-
     const items = [];
 
     for (const item of data.items) {
-      // ---------------------------------------------
-      // Create sale item
-      // ---------------------------------------------
-
       const itemResult = await client.query(
         `
-            INSERT INTO sale_items
-              (
-                sale_id,
-                flower_id,
-                quantity,
-                unit_price
-              )
-            VALUES
-              (
-                $1,
-                $2,
-                $3,
-                $4
-              )
-            RETURNING
-              id,
+          INSERT INTO sale_items
+            (
               sale_id,
               flower_id,
               quantity,
-              unit_price,
-              created_at
-          `,
-        [sale.id, item.flowerId, item.quantity, item.unitPrice],
+              unit_price
+            )
+          VALUES
+            (
+              $1,
+              $2,
+              $3,
+              $4
+            )
+          RETURNING
+            id,
+            sale_id,
+            flower_id,
+            quantity,
+            unit_price,
+            created_at
+        `,
+        [
+          sale.id,
+          item.flowerId,
+          item.quantity,
+          item.unitPrice,
+        ],
       );
 
       const saleItem = itemResult.rows[0];
-
-      // ---------------------------------------------
-      // Create farmer allocations
-      // ---------------------------------------------
 
       const allocations = [];
 
       for (const allocation of item.allocations) {
         const allocationResult = await client.query(
           `
-              INSERT INTO sale_item_allocations
-                (
-                  sale_item_id,
-                  flower_receipt_item_id,
-                  quantity
-                )
-              VALUES
-                (
-                  $1,
-                  $2,
-                  $3
-                )
-              RETURNING
-                id,
+            INSERT INTO sale_item_allocations
+              (
                 sale_item_id,
                 flower_receipt_item_id,
-                quantity,
-                created_at
-            `,
-          [saleItem.id, allocation.flowerReceiptItemId, allocation.quantity],
+                quantity
+              )
+            VALUES
+              (
+                $1,
+                $2,
+                $3
+              )
+            RETURNING
+              id,
+              sale_item_id,
+              flower_receipt_item_id,
+              quantity,
+              created_at
+          `,
+          [
+            saleItem.id,
+            allocation.flowerReceiptItemId,
+            allocation.quantity,
+          ],
         );
 
         allocations.push(allocationResult.rows[0]);
@@ -345,17 +284,16 @@ export const createSale = async (data: CreateSaleData) => {
       });
     }
 
-    // =================================================
-    // Calculate sale total
-    // =================================================
-
-    const saleTotal = items.reduce((total, item) => {
-      return total + Number(item.quantity) * Number(item.unit_price);
-    }, 0);
-
-    // =================================================
-    // Commit
-    // =================================================
+    const saleTotal = items.reduce(
+      (total, item) => {
+        return (
+          total +
+          Number(item.quantity) *
+            Number(item.unit_price)
+        );
+      },
+      0,
+    );
 
     await client.query("COMMIT");
 
@@ -369,181 +307,157 @@ export const createSale = async (data: CreateSaleData) => {
     };
   } catch (error) {
     await client.query("ROLLBACK");
-
     throw error;
   } finally {
     client.release();
   }
 };
 
-// =====================================================
-// GET ALL SALES
-// =====================================================
-
-export const getAllSales = async (filters: GetSalesFilters = {}) => {
+export const getAllSales = async (
+  filters: GetSalesFilters = {},
+) => {
   const values: unknown[] = [];
   const conditions: string[] = [];
 
   let parameterIndex = 1;
 
-  // =================================================
-  // Date filter
-  // =================================================
-
   if (filters.date) {
-    conditions.push(`s.sale_date = $${parameterIndex}`);
+    conditions.push(
+      `s.sale_date = $${parameterIndex}`,
+    );
 
     values.push(filters.date);
     parameterIndex++;
   }
 
-  // =================================================
-  // From date
-  // =================================================
-
   if (filters.from) {
-    conditions.push(`s.sale_date >= $${parameterIndex}`);
+    conditions.push(
+      `s.sale_date >= $${parameterIndex}`,
+    );
 
     values.push(filters.from);
     parameterIndex++;
   }
 
-  // =================================================
-  // To date
-  // =================================================
-
   if (filters.to) {
-    conditions.push(`s.sale_date <= $${parameterIndex}`);
+    conditions.push(
+      `s.sale_date <= $${parameterIndex}`,
+    );
 
     values.push(filters.to);
     parameterIndex++;
   }
 
-  // =================================================
-  // Customer filter
-  // =================================================
-
   if (filters.customerId) {
-    conditions.push(`s.customer_id = $${parameterIndex}`);
+    conditions.push(
+      `s.customer_id = $${parameterIndex}`,
+    );
 
     values.push(filters.customerId);
-
     parameterIndex++;
   }
 
   const whereClause =
-    conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-
-  // =================================================
-  // Get sales
-  // =================================================
+    conditions.length > 0
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
 
   const result = await pool.query(
     `
-        SELECT
-          s.id AS sale_id,
-          s.sale_date,
-          s.notes,
+      SELECT
+        s.id AS sale_id,
+        s.sale_date,
+        s.notes,
 
-          c.id AS customer_id,
-          c.name AS customer_name,
-          c.phone AS customer_phone,
+        c.id AS customer_id,
+        c.name AS customer_name,
+        c.phone AS customer_phone,
 
-          si.id AS item_id,
-          si.quantity,
-          si.unit_price,
+        si.id AS item_id,
+        si.quantity,
+        si.unit_price,
 
-          f.id AS flower_id,
-          f.name AS flower_name,
-          f.unit AS flower_unit,
+        f.id AS flower_id,
+        f.name AS flower_name,
+        f.unit AS flower_unit,
 
-          COALESCE(
-            (
-              SELECT SUM(
-                si2.quantity *
-                si2.unit_price
-              )
-              FROM sale_items si2
-              WHERE si2.sale_id = s.id
-            ),
-            0
-          ) AS sale_total,
+        COALESCE(
+          (
+            SELECT SUM(
+              si2.quantity *
+              si2.unit_price
+            )
+            FROM sale_items si2
+            WHERE si2.sale_id = s.id
+          ),
+          0
+        ) AS sale_total,
 
-          COALESCE(
-            (
-              SELECT SUM(
-                p.amount
-              )
-              FROM payments p
-              WHERE p.sale_id = s.id
-            ),
-            0
-          ) AS paid_amount
+        COALESCE(
+          (
+            SELECT SUM(
+              p.amount
+            )
+            FROM payments p
+            WHERE p.sale_id = s.id
+              AND p.payment_method IN ('cash', 'online')
+          ),
+          0
+        ) AS paid_amount
 
-        FROM sales s
+      FROM sales s
 
-        JOIN customers c
-          ON s.customer_id = c.id
+      JOIN customers c
+        ON s.customer_id = c.id
 
-        JOIN sale_items si
-          ON s.id = si.sale_id
+      JOIN sale_items si
+        ON s.id = si.sale_id
 
-        JOIN flowers f
-          ON si.flower_id = f.id
+      JOIN flowers f
+        ON si.flower_id = f.id
 
-        ${whereClause}
+      ${whereClause}
 
-        ORDER BY
-          s.sale_date DESC,
-          s.created_at DESC,
-          si.created_at ASC
-      `,
+      ORDER BY
+        s.sale_date DESC,
+        s.created_at DESC,
+        si.created_at ASC
+    `,
     values,
   );
 
-  // =================================================
-  // Get farmer allocations
-  // =================================================
-
   const allocationResult = await pool.query(
     `
-        SELECT
-          sia.id,
-          sia.sale_item_id,
-          sia.flower_receipt_item_id,
-          sia.quantity,
+      SELECT
+        sia.id,
+        sia.sale_item_id,
+        sia.flower_receipt_item_id,
+        sia.quantity,
 
-          fr.id AS receipt_id,
-          fr.receipt_date,
+        fr.id AS receipt_id,
+        fr.receipt_date,
 
-          farmer.id AS farmer_id,
-          farmer.name AS farmer_name
+        farmer.id AS farmer_id,
+        farmer.name AS farmer_name
 
-        FROM sale_item_allocations sia
+      FROM sale_item_allocations sia
 
-        JOIN flower_receipt_items fri
-          ON fri.id =
-             sia.flower_receipt_item_id
+      JOIN flower_receipt_items fri
+        ON fri.id = sia.flower_receipt_item_id
 
-        JOIN flower_receipts fr
-          ON fr.id =
-             fri.receipt_id
+      JOIN flower_receipts fr
+        ON fr.id = fri.receipt_id
 
-        JOIN farmers farmer
-          ON farmer.id =
-             fr.farmer_id
+      JOIN farmers farmer
+        ON farmer.id = fr.farmer_id
 
-        WHERE sia.sale_item_id = ANY($1::uuid[])
+      WHERE sia.sale_item_id = ANY($1::uuid[])
 
-        ORDER BY
-          sia.created_at ASC
-      `,
+      ORDER BY
+        sia.created_at ASC
+    `,
     [result.rows.map((row) => row.item_id)],
   );
-
-  // =================================================
-  // Group allocations by sale item
-  // =================================================
 
   const allocationsByItem = new Map<string, any[]>();
 
@@ -555,7 +469,8 @@ export const getAllSales = async (filters: GetSalesFilters = {}) => {
     allocationsByItem.get(row.sale_item_id)!.push({
       id: row.id,
 
-      flowerReceiptItemId: row.flower_receipt_item_id,
+      flowerReceiptItemId:
+        row.flower_receipt_item_id,
 
       receiptId: row.receipt_id,
 
@@ -570,10 +485,6 @@ export const getAllSales = async (filters: GetSalesFilters = {}) => {
     });
   }
 
-  // =================================================
-  // Group sales
-  // =================================================
-
   const sales = new Map<string, any>();
 
   for (const row of result.rows) {
@@ -582,9 +493,15 @@ export const getAllSales = async (filters: GetSalesFilters = {}) => {
 
       const paidAmount = Number(row.paid_amount);
 
-      const remainingAmount = Math.max(saleTotal - paidAmount, 0);
+      const remainingAmount = Math.max(
+        saleTotal - paidAmount,
+        0,
+      );
 
-      let paymentStatus: "paid" | "partial" | "unpaid";
+      let paymentStatus:
+        | "paid"
+        | "partial"
+        | "unpaid";
 
       if (remainingAmount === 0) {
         paymentStatus = "paid";
@@ -632,42 +549,37 @@ export const getAllSales = async (filters: GetSalesFilters = {}) => {
 
       unitPrice: Number(row.unit_price),
 
-      itemTotal: Number(row.quantity) * Number(row.unit_price),
+      itemTotal:
+        Number(row.quantity) *
+        Number(row.unit_price),
 
-      allocations: allocationsByItem.get(row.item_id) ?? [],
+      allocations:
+        allocationsByItem.get(row.item_id) ?? [],
     });
   }
 
   return Array.from(sales.values());
 };
 
-// =====================================================
-// GET SALE BY ID
-// =====================================================
-
 export const getSaleById = async (id: string) => {
-  // =================================================
-  // Get sale
-  // =================================================
-
   const saleResult = await pool.query(
     `
-        SELECT
-          s.id AS sale_id,
-          s.sale_date,
-          s.notes,
+      SELECT
+        s.id AS sale_id,
+        s.sale_date,
+        s.notes,
 
-          c.id AS customer_id,
-          c.name AS customer_name,
-          c.phone AS customer_phone
+        c.id AS customer_id,
+        c.name AS customer_name,
+        c.phone AS customer_phone
 
-        FROM sales s
+      FROM sales s
 
-        JOIN customers c
-          ON s.customer_id = c.id
+      JOIN customers c
+        ON s.customer_id = c.id
 
-        WHERE s.id = $1
-      `,
+      WHERE s.id = $1
+    `,
     [id],
   );
 
@@ -677,81 +589,65 @@ export const getSaleById = async (id: string) => {
 
   const saleRow = saleResult.rows[0];
 
-  // =================================================
-  // Get sale items
-  // =================================================
-
   const itemsResult = await pool.query(
     `
-        SELECT
-          si.id AS item_id,
-          si.quantity,
-          si.unit_price,
+      SELECT
+        si.id AS item_id,
+        si.quantity,
+        si.unit_price,
 
-          f.id AS flower_id,
-          f.name AS flower_name,
-          f.unit AS flower_unit
+        f.id AS flower_id,
+        f.name AS flower_name,
+        f.unit AS flower_unit
 
-        FROM sale_items si
+      FROM sale_items si
 
-        JOIN flowers f
-          ON si.flower_id = f.id
+      JOIN flowers f
+        ON si.flower_id = f.id
 
-        WHERE si.sale_id = $1
+      WHERE si.sale_id = $1
 
-        ORDER BY
-          si.created_at ASC
-      `,
+      ORDER BY
+        si.created_at ASC
+    `,
     [id],
   );
-
-  // =================================================
-  // Get farmer allocations
-  // =================================================
 
   const allocationsResult = await pool.query(
     `
-        SELECT
-          sia.id,
-          sia.sale_item_id,
-          sia.flower_receipt_item_id,
-          sia.quantity,
+      SELECT
+        sia.id,
+        sia.sale_item_id,
+        sia.flower_receipt_item_id,
+        sia.quantity,
 
-          fr.id AS receipt_id,
-          fr.receipt_date,
+        fr.id AS receipt_id,
+        fr.receipt_date,
 
-          farmer.id AS farmer_id,
-          farmer.name AS farmer_name
+        farmer.id AS farmer_id,
+        farmer.name AS farmer_name
 
-        FROM sale_item_allocations sia
+      FROM sale_item_allocations sia
 
-        JOIN flower_receipt_items fri
-          ON fri.id =
-             sia.flower_receipt_item_id
+      JOIN flower_receipt_items fri
+        ON fri.id = sia.flower_receipt_item_id
 
-        JOIN flower_receipts fr
-          ON fr.id =
-             fri.receipt_id
+      JOIN flower_receipts fr
+        ON fr.id = fri.receipt_id
 
-        JOIN farmers farmer
-          ON farmer.id =
-             fr.farmer_id
+      JOIN farmers farmer
+        ON farmer.id = fr.farmer_id
 
-        JOIN sale_items si
-          ON si.id =
-             sia.sale_item_id
+      JOIN sale_items si
+        ON si.id = sia.sale_item_id
 
-        WHERE si.sale_id = $1
+      WHERE si.sale_id = $1
 
-        ORDER BY
-          sia.created_at ASC
-      `,
+      ORDER BY
+        sia.created_at ASC
+    `,
     [id],
   );
-
-  // =================================================
-  // Group allocations by sale item
-  // =================================================
 
   const allocationsByItem = new Map<string, any[]>();
 
@@ -763,7 +659,8 @@ export const getSaleById = async (id: string) => {
     allocationsByItem.get(row.sale_item_id)!.push({
       id: row.id,
 
-      flowerReceiptItemId: row.flower_receipt_item_id,
+      flowerReceiptItemId:
+        row.flower_receipt_item_id,
 
       receiptId: row.receipt_id,
 
@@ -778,36 +675,28 @@ export const getSaleById = async (id: string) => {
     });
   }
 
-  // =================================================
-  // Get payments
-  // =================================================
-
   const paymentsResult = await pool.query(
     `
-        SELECT
-          id,
-          sale_id,
-          payment_method,
-          amount,
-          payment_date,
-          notes,
-          created_at,
-          updated_at
+      SELECT
+        id,
+        sale_id,
+        payment_method,
+        amount,
+        payment_date,
+        notes,
+        created_at,
+        updated_at
 
-        FROM payments
+      FROM payments
 
-        WHERE sale_id = $1
+      WHERE sale_id = $1
 
-        ORDER BY
-          payment_date ASC,
-          created_at ASC
-      `,
+      ORDER BY
+        payment_date ASC,
+        created_at ASC
+    `,
     [id],
   );
-
-  // =================================================
-  // Build items
-  // =================================================
 
   const items = itemsResult.rows.map((row) => {
     const quantity = Number(row.quantity);
@@ -829,50 +718,62 @@ export const getSaleById = async (id: string) => {
 
       itemTotal: quantity * unitPrice,
 
-      allocations: allocationsByItem.get(row.item_id) ?? [],
+      allocations:
+        allocationsByItem.get(row.item_id) ?? [],
     };
   });
 
-  // =================================================
-  // Calculate totals
-  // =================================================
-
-  const saleTotal = items.reduce((total, item) => total + item.itemTotal, 0);
-
-  // =================================================
-  // Payments
-  // =================================================
-
-  const payments = paymentsResult.rows.map((payment) => ({
-    id: payment.id,
-
-    saleId: payment.sale_id,
-
-    paymentMethod: payment.payment_method,
-
-    amount: Number(payment.amount),
-
-    paymentDate: payment.payment_date,
-
-    notes: payment.notes,
-
-    createdAt: payment.created_at,
-
-    updatedAt: payment.updated_at,
-  }));
-
-  // =================================================
-  // Payment totals
-  // =================================================
-
-  const paidAmount = payments.reduce(
-    (total, payment) => total + payment.amount,
+  const saleTotal = items.reduce(
+    (total, item) =>
+      total + item.itemTotal,
     0,
   );
 
-  const remainingAmount = Math.max(saleTotal - paidAmount, 0);
+  const payments = paymentsResult.rows.map(
+    (payment) => ({
+      id: payment.id,
 
-  let paymentStatus: "paid" | "partial" | "unpaid";
+      saleId: payment.sale_id,
+
+      paymentMethod:
+        payment.payment_method,
+
+      amount: Number(payment.amount),
+
+      paymentDate:
+        payment.payment_date,
+
+      notes: payment.notes,
+
+      createdAt:
+        payment.created_at,
+
+      updatedAt:
+        payment.updated_at,
+    }),
+  );
+
+  const paidAmount = payments
+    .filter(
+      (payment) =>
+        payment.paymentMethod === "cash" ||
+        payment.paymentMethod === "online",
+    )
+    .reduce(
+      (total, payment) =>
+        total + payment.amount,
+      0,
+    );
+
+  const remainingAmount = Math.max(
+    saleTotal - paidAmount,
+    0,
+  );
+
+  let paymentStatus:
+    | "paid"
+    | "partial"
+    | "unpaid";
 
   if (remainingAmount === 0) {
     paymentStatus = "paid";
@@ -881,10 +782,6 @@ export const getSaleById = async (id: string) => {
   } else {
     paymentStatus = "unpaid";
   }
-
-  // =================================================
-  // Return
-  // =================================================
 
   return {
     id: saleRow.sale_id,
@@ -916,8 +813,21 @@ export const getSaleById = async (id: string) => {
 };
 
 export const getAvailableFarmerQuantity = async (
-  flowerId: string
+  flowerId: string,
 ) => {
+  const flowerResult = await pool.query(
+    `
+      SELECT id
+      FROM flowers
+      WHERE id = $1
+    `,
+    [flowerId],
+  );
+
+  if (flowerResult.rows.length === 0) {
+    throw new Error("FLOWER_NOT_FOUND");
+  }
+
   const result = await pool.query(
     `
       SELECT
@@ -938,6 +848,13 @@ export const getAvailableFarmerQuantity = async (
           (
             SELECT SUM(sia.quantity)
             FROM sale_item_allocations sia
+
+            JOIN sale_items si
+              ON si.id = sia.sale_item_id
+
+            JOIN sales s
+              ON s.id = si.sale_id
+
             WHERE sia.flower_receipt_item_id = fri.id
           ),
           0
@@ -962,7 +879,7 @@ export const getAvailableFarmerQuantity = async (
         fr.receipt_date ASC,
         fr.created_at ASC
     `,
-    [flowerId]
+    [flowerId],
   );
 
   return result.rows
@@ -1007,6 +924,6 @@ export const getAvailableFarmerQuantity = async (
     })
     .filter(
       (row) =>
-        row.availableQuantity > 0
+        row.availableQuantity > 0,
     );
 };

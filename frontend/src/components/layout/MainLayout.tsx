@@ -7,7 +7,7 @@ const navigation = [
   { name: "Receipts", path: "/receipts" },
   { name: "Customers", path: "/customers" },
   { name: "Sales", path: "/sales" },
-  { name: "Payments", path: "/payments" },
+  // { name: "Payments", path: "/payments" },
 ];
 
 const MainLayout = () => {

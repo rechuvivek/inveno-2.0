@@ -7,6 +7,14 @@ import {
   CreateSaleData,
   getAvailableFarmerQuantity,
 } from "../services/saleService.js";
+
+const isValidUUID = (value: string): boolean => {
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  return uuidRegex.test(value);
+};
+
 export const createSaleController = async (req: Request, res: Response) => {
   try {
     const { customerId, saleDate, notes, items } = req.body;
@@ -178,27 +186,52 @@ export const getSaleByIdController = async (req: Request, res: Response) => {
   }
 };
 
-export const getAvailableFarmerQuantityController = async (
-  req: Request,
-  res: Response,
-) => {
-  try {
-    const { flowerId } = req.params;
+export const getAvailableFarmerQuantityController =
+  async (
+    req: Request,
+    res: Response
+  ) => {
+    try {
+      const { flowerId } = req.params;
 
-    if (typeof flowerId !== "string" || !flowerId) {
-      return res.status(400).json({
-        message: "Valid flowerId is required",
+
+      if (
+        typeof flowerId !== "string" ||
+        !isValidUUID(flowerId)
+      ) {
+        return res.status(400).json({
+          message: "Invalid flower ID",
+        });
+      }
+
+
+      const result =
+        await getAvailableFarmerQuantity(
+          flowerId
+        );
+
+      return res.status(200).json(result);
+
+    } catch (error) {
+      console.error(
+        "Error fetching available farmer quantity:",
+        error
+      );
+
+
+      if (
+        error instanceof Error &&
+        error.message === "FLOWER_NOT_FOUND"
+      ) {
+        return res.status(404).json({
+          message: "Flower not found",
+        });
+      }
+
+
+      return res.status(500).json({
+        message:
+          "Failed to fetch available farmer quantity",
       });
     }
-
-    const result = await getAvailableFarmerQuantity(flowerId);
-
-    return res.status(200).json(result);
-  } catch (error) {
-    console.error("Error fetching available farmer quantity:", error);
-
-    return res.status(500).json({
-      message: "Failed to fetch available farmer quantity",
-    });
-  }
-};
+  };

@@ -1,9 +1,15 @@
 import api from "./api";
 
+export interface SaleItemAllocation {
+  flowerReceiptItemId: string;
+  quantity: number;
+}
+
 export interface CreateSaleItem {
   flowerId: string;
   quantity: number;
   unitPrice: number;
+  allocations: SaleItemAllocation[];
 }
 
 export interface CreateSaleData {
@@ -11,6 +17,36 @@ export interface CreateSaleData {
   saleDate?: string;
   notes?: string;
   items: CreateSaleItem[];
+}
+
+export interface FarmerAllocation {
+  id: string;
+  flowerReceiptItemId: string;
+  receiptId: string;
+  receiptDate: string;
+  farmer: {
+    id: string;
+    name: string;
+  };
+  quantity: number;
+}
+
+export interface AvailableFarmerQuantity {
+  flowerReceiptItemId: string;
+  receiptId: string;
+  receiptDate: string;
+  farmer: {
+    id: string;
+    name: string;
+  };
+  flower: {
+    id: string;
+    name: string;
+    unit: string;
+  };
+  receivedQuantity: number;
+  allocatedQuantity: number;
+  availableQuantity: number;
 }
 
 export interface SaleItem {
@@ -23,6 +59,7 @@ export interface SaleItem {
   quantity: number;
   unitPrice: number;
   itemTotal: number;
+  allocations: FarmerAllocation[];
 }
 
 export interface SalePayment {
@@ -111,6 +148,16 @@ export const getSaleById = async (
 ): Promise<Sale> => {
   const response = await api.get(
     `/sales/${id}`
+  );
+
+  return response.data;
+};
+
+export const getAvailableFarmerQuantity = async (
+  flowerId: string
+): Promise<AvailableFarmerQuantity[]> => {
+  const response = await api.get(
+    `/sales/available/${flowerId}`
   );
 
   return response.data;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import {
   getCustomers,
@@ -15,6 +16,8 @@ import type {
 } from "../../services/customerService";
 
 const Customers = () => {
+  const navigate = useNavigate();
+
   const [customers, setCustomers] = useState<Customer[]>([]);
 
   const [loading, setLoading] = useState(true);
@@ -81,7 +84,7 @@ const Customers = () => {
   };
 
   const handleSubmit = async (
-    event: React.SubmitEvent<HTMLFormElement>
+    event: React.FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
 
@@ -129,7 +132,9 @@ const Customers = () => {
     }
   };
 
-  const handleDeactivate = async (customer: Customer) => {
+  const handleDeactivate = async (
+    customer: Customer
+  ) => {
     const confirmed = window.confirm(
       `Deactivate ${customer.name}?`
     );
@@ -154,7 +159,9 @@ const Customers = () => {
     }
   };
 
-  const handleActivate = async (customer: Customer) => {
+  const handleActivate = async (
+    customer: Customer
+  ) => {
     try {
       setError("");
 
@@ -171,22 +178,26 @@ const Customers = () => {
     }
   };
 
-  const filteredCustomers = customers.filter((customer) => {
-    const searchValue = search.toLowerCase().trim();
-
-    if (!searchValue) {
-      return true;
-    }
-
-    return (
-      customer.name
+  const filteredCustomers = customers.filter(
+    (customer) => {
+      const searchValue = search
         .toLowerCase()
-        .includes(searchValue) ||
-      customer.phone
-        ?.toLowerCase()
-        .includes(searchValue)
-    );
-  });
+        .trim();
+
+      if (!searchValue) {
+        return true;
+      }
+
+      return (
+        customer.name
+          .toLowerCase()
+          .includes(searchValue) ||
+        customer.phone
+          ?.toLowerCase()
+          .includes(searchValue)
+      );
+    }
+  );
 
   return (
     <div>
@@ -299,78 +310,106 @@ const Customers = () => {
               </thead>
 
               <tbody className="divide-y divide-slate-100">
-                {filteredCustomers.map((customer) => (
-                  <tr
-                    key={customer.id}
-                    className="transition hover:bg-slate-50"
-                  >
-                    {/* Name */}
-                    <td className="px-6 py-4">
-                      <p className="text-sm font-medium text-slate-900">
-                        {customer.name}
-                      </p>
-                    </td>
-
-                    {/* Phone */}
-                    <td className="px-6 py-4 text-sm text-slate-600">
-                      {customer.phone || "-"}
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-6 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                          customer.is_active
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-100 text-slate-500"
-                        }`}
-                      >
-                        {customer.is_active
-                          ? "Active"
-                          : "Inactive"}
-                      </span>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-6 py-4">
-                      <div className="flex items-center justify-end gap-2">
-                        {/* Edit */}
+                {filteredCustomers.map(
+                  (customer) => (
+                    <tr
+                      key={customer.id}
+                      className="transition hover:bg-slate-50"
+                    >
+                      {/* Name */}
+                      <td className="px-6 py-4">
                         <button
                           type="button"
                           onClick={() =>
-                            openEditModal(customer)
+                            navigate(
+                              `/customers/${customer.id}`
+                            )
                           }
-                          className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                          className="text-left text-sm font-medium text-slate-900 transition hover:text-blue-600"
                         >
-                          Edit
+                          {customer.name}
                         </button>
+                      </td>
 
-                        {/* Activate / Deactivate */}
-                        {customer.is_active ? (
+                      {/* Phone */}
+                      <td className="px-6 py-4 text-sm text-slate-600">
+                        {customer.phone || "-"}
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-6 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                            customer.is_active
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {customer.is_active
+                            ? "Active"
+                            : "Inactive"}
+                        </span>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-end gap-2">
+
+                          {/* View */}
                           <button
                             type="button"
                             onClick={() =>
-                              handleDeactivate(customer)
+                              navigate(
+                                `/customers/${customer.id}`
+                              )
                             }
-                            className="w-24 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                           >
-                            Deactivate
+                            View
                           </button>
-                        ) : (
+
+                          {/* Edit */}
                           <button
                             type="button"
                             onClick={() =>
-                              handleActivate(customer)
+                              openEditModal(customer)
                             }
-                            className="w-24 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-600 transition hover:bg-emerald-50"
+                            className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                           >
-                            Activate
+                            Edit
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+
+                          {/* Activate / Deactivate */}
+                          {customer.is_active ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDeactivate(
+                                  customer
+                                )
+                              }
+                              className="w-24 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                            >
+                              Deactivate
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleActivate(
+                                  customer
+                                )
+                              }
+                              className="w-24 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-600 transition hover:bg-emerald-50"
+                            >
+                              Activate
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                )}
               </tbody>
             </table>
           </div>
@@ -381,6 +420,7 @@ const Customers = () => {
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-sm">
           <div className="my-8 w-full max-w-md rounded-2xl bg-white shadow-2xl">
+
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
               <div>
@@ -410,6 +450,7 @@ const Customers = () => {
             {/* Form */}
             <form onSubmit={handleSubmit}>
               <div className="space-y-5 px-6 py-6">
+
                 {/* Name */}
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700">
